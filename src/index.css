@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  
+  --color-espresso: #2B0F05;
+  --color-copper: #B85A18;
+  --color-ivory: #F5F3EF;
+  --color-warm-gray: #B8B2AA;
+  --color-charcoal: #1A1A1A;
+  --color-bronze: #C68642;
+}
+
+@layer base {
+  body {
+    @apply bg-ivory text-espresso font-sans antialiased selection:bg-copper selection:text-ivory;
+    scroll-behavior: smooth;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-ivory;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-warm-gray/30 rounded-full hover:bg-copper transition-colors;
+}
+
+.markdown-body {
+  @apply max-w-none text-espresso;
+}
+
+.glass-morphism {
+  @apply backdrop-blur-md bg-ivory/70 border border-espresso/10;
+}
+
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+@utility animate-shake {
+  animation: shake 0.4s ease-in-out infinite;
+}
+
+@utility animate-bounce-slow {
+  animation: bounce 3s ease-in-out infinite;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-1.5px, 1px) rotate(-0.5deg); }
+  40% { transform: translate(1px, -1px) rotate(0.5deg); }
+  60% { transform: translate(-1px, 1.5px) rotate(-0.5deg); }
+  80% { transform: translate(1.5px, 1px) rotate(0.5deg); }
+}
