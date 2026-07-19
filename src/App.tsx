@@ -742,6 +742,324 @@ const beyondResumeImages = {
   meditative: meditationImg
 };
 
+class WebAudioEngine {
+  private ctx: AudioContext | null = null;
+  private sizzleNode: AudioBufferSourceNode | null = null;
+  private sizzleGain: GainNode | null = null;
+  private zenOscs: OscillatorNode[] = [];
+  private zenGain: GainNode | null = null;
+  private noiseNode: AudioBufferSourceNode | null = null;
+
+  constructor() {}
+
+  private initCtx() {
+    if (!this.ctx) {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioContextClass) {
+        this.ctx = new AudioContextClass();
+      }
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume();
+    }
+  }
+
+  private getNoiseBuffer(): AudioBuffer {
+    if (!this.ctx) throw new Error("AudioContext not initialized");
+    const bufferSize = this.ctx.sampleRate * 2;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  playPing() {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1400 + Math.random() * 300, this.ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(700, this.ctx.currentTime + 0.15);
+
+      gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + 0.16);
+    } catch (e) {
+      console.warn("Audio failed", e);
+    }
+  }
+
+  playCrunch() {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+
+      const buffer = this.getNoiseBuffer();
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(250, this.ctx.currentTime);
+      filter.Q.setValueAtTime(3.0, this.ctx.currentTime);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.18);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start();
+      noise.stop(this.ctx.currentTime + 0.2);
+
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.frequency.setValueAtTime(95, this.ctx.currentTime);
+      sub.frequency.linearRampToValueAtTime(45, this.ctx.currentTime + 0.15);
+      subGain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+      subGain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.18);
+      sub.connect(subGain);
+      subGain.connect(this.ctx.destination);
+      sub.start();
+      sub.stop(this.ctx.currentTime + 0.2);
+    } catch (e) {
+      console.warn("Audio failed", e);
+    }
+  }
+
+  startSizzle() {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      this.stopSizzle();
+
+      const buffer = this.getNoiseBuffer();
+      
+      this.sizzleNode = this.ctx.createBufferSource();
+      this.sizzleNode.buffer = buffer;
+      this.sizzleNode.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.setValueAtTime(2500, this.ctx.currentTime);
+
+      this.sizzleGain = this.ctx.createGain();
+      this.sizzleGain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+
+      this.sizzleNode.connect(filter);
+      filter.connect(this.sizzleGain);
+      this.sizzleGain.connect(this.ctx.destination);
+      
+      this.sizzleNode.start();
+
+      const subFlame = this.ctx.createOscillator();
+      const subFlameGain = this.ctx.createGain();
+      subFlame.type = "triangle";
+      subFlame.frequency.setValueAtTime(65, this.ctx.currentTime);
+      subFlameGain.gain.setValueAtTime(0.05, this.ctx.currentTime);
+      subFlame.connect(subFlameGain);
+      subFlameGain.connect(this.ctx.destination);
+      subFlame.start();
+
+      (this as any)._subFlame = subFlame;
+      (this as any)._subFlameGain = subFlameGain;
+    } catch (e) {
+      console.warn("Audio failed", e);
+    }
+  }
+
+  stopSizzle() {
+    try {
+      if (this.sizzleNode) {
+        this.sizzleNode.stop();
+        this.sizzleNode.disconnect();
+        this.sizzleNode = null;
+      }
+      if (this.sizzleGain) {
+        this.sizzleGain.disconnect();
+        this.sizzleGain = null;
+      }
+      if ((this as any)._subFlame) {
+        try {
+          (this as any)._subFlame.stop();
+          (this as any)._subFlame.disconnect();
+        } catch(e){}
+        (this as any)._subFlame = null;
+      }
+      if ((this as any)._subFlameGain) {
+        try {
+          (this as any)._subFlameGain.disconnect();
+        } catch(e){}
+        (this as any)._subFlameGain = null;
+      }
+    } catch (e) {
+      console.warn("Audio stop failed", e);
+    }
+  }
+
+  playZenPhase(phase: "inhale" | "hold" | "exhale", vibe: "forest" | "sunset" | "cosmic") {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      this.stopZen();
+
+      this.zenGain = this.ctx.createGain();
+      this.zenGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+
+      let freqs = [196.00, 246.94, 293.66, 392.00];
+      if (vibe === "sunset") {
+        freqs = [174.61, 220.00, 261.63, 329.63];
+      } else if (vibe === "cosmic") {
+        freqs = [130.81, 155.56, 196.00, 233.08, 293.66];
+      }
+
+      const activeOscs: OscillatorNode[] = [];
+
+      if (phase === "inhale") {
+        freqs.forEach((f, i) => {
+          const osc = this.ctx!.createOscillator();
+          osc.type = i % 2 === 0 ? "sine" : "triangle";
+          osc.frequency.setValueAtTime(f, this.ctx!.currentTime);
+          osc.frequency.linearRampToValueAtTime(f * 1.004, this.ctx!.currentTime + 4.0);
+
+          const oGain = this.ctx!.createGain();
+          oGain.gain.setValueAtTime(0.02 / freqs.length, this.ctx!.currentTime);
+          oGain.gain.exponentialRampToValueAtTime(0.12 / freqs.length, this.ctx!.currentTime + 4.0);
+
+          osc.connect(oGain);
+          oGain.connect(this.zenGain!);
+          osc.start();
+          activeOscs.push(osc);
+        });
+
+        this.zenGain.gain.linearRampToValueAtTime(1.0, this.ctx.currentTime + 3.9);
+      } 
+      else if (phase === "hold") {
+        freqs.forEach((f, i) => {
+          const osc = this.ctx!.createOscillator();
+          osc.type = "sine";
+          const baseFreq = i === 0 ? f / 2 : f;
+          osc.frequency.setValueAtTime(baseFreq, this.ctx!.currentTime);
+
+          const mod = this.ctx!.createOscillator();
+          const modGain = this.ctx!.createGain();
+          mod.frequency.setValueAtTime(0.5, this.ctx!.currentTime);
+          modGain.gain.setValueAtTime(1.5, this.ctx!.currentTime);
+          
+          mod.connect(modGain);
+          modGain.connect(osc.frequency);
+          
+          mod.start();
+          (osc as any)._mod = mod;
+
+          const oGain = this.ctx!.createGain();
+          oGain.gain.setValueAtTime(0.07 / freqs.length, this.ctx!.currentTime);
+          
+          osc.connect(oGain);
+          oGain.connect(this.zenGain!);
+          osc.start();
+          activeOscs.push(osc);
+        });
+
+        this.zenGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+        this.zenGain.gain.linearRampToValueAtTime(0.7, this.ctx.currentTime + 1.0);
+        this.zenGain.gain.linearRampToValueAtTime(1.0, this.ctx.currentTime + 2.0);
+      } 
+      else if (phase === "exhale") {
+        freqs.forEach((f, i) => {
+          const osc = this.ctx!.createOscillator();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f, this.ctx!.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.9, this.ctx!.currentTime + 8.0);
+
+          const oGain = this.ctx!.createGain();
+          oGain.gain.setValueAtTime(0.08 / freqs.length, this.ctx!.currentTime);
+          oGain.gain.exponentialRampToValueAtTime(0.001, this.ctx!.currentTime + 7.8);
+
+          osc.connect(oGain);
+          oGain.connect(this.zenGain!);
+          osc.start();
+          activeOscs.push(osc);
+        });
+
+        try {
+          const buffer = this.getNoiseBuffer();
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+          noise.loop = true;
+
+          const windFilter = this.ctx.createBiquadFilter();
+          windFilter.type = "bandpass";
+          windFilter.frequency.setValueAtTime(400, this.ctx.currentTime);
+          windFilter.Q.setValueAtTime(1.5, this.ctx.currentTime);
+          windFilter.frequency.exponentialRampToValueAtTime(180, this.ctx.currentTime + 7.8);
+
+          const windGain = this.ctx.createGain();
+          windGain.gain.setValueAtTime(0.05, this.ctx.currentTime);
+          windGain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 7.8);
+
+          noise.connect(windFilter);
+          windFilter.connect(windGain);
+          windGain.connect(this.zenGain);
+          
+          noise.start();
+          this.noiseNode = noise;
+        } catch(e){}
+
+        this.zenGain.gain.setValueAtTime(0.8, this.ctx.currentTime);
+        this.zenGain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 7.9);
+      }
+
+      this.zenGain.connect(this.ctx.destination);
+      this.zenOscs = activeOscs;
+    } catch (e) {
+      console.warn("Audio Zen failed", e);
+    }
+  }
+
+  stopZen() {
+    try {
+      this.zenOscs.forEach((osc) => {
+        try {
+          osc.stop();
+          osc.disconnect();
+          if ((osc as any)._mod) {
+            (osc as any)._mod.stop();
+            (osc as any)._mod.disconnect();
+          }
+        } catch (e) {}
+      });
+      this.zenOscs = [];
+      if (this.noiseNode) {
+        try {
+          this.noiseNode.stop();
+          this.noiseNode.disconnect();
+        } catch(e){}
+        this.noiseNode = null;
+      }
+      if (this.zenGain) {
+        this.zenGain.disconnect();
+        this.zenGain = null;
+      }
+    } catch (e) {
+      console.warn("Audio stopZen failed", e);
+    }
+  }
+}
+
+const audioSynth = new WebAudioEngine();
+
 const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [selectedDish, setSelectedDish] = useState(0);
@@ -851,6 +1169,30 @@ const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
   const [cookingStage, setCookingStage] = useState<string>("");
   const [isCooking, setIsCooking] = useState<boolean>(false);
 
+  // Zen meditation breathing sound controller
+  useEffect(() => {
+    if (isMeditating) {
+      audioSynth.playZenPhase(breathingPhase, meditationVibe);
+    } else {
+      audioSynth.stopZen();
+    }
+    return () => {
+      audioSynth.stopZen();
+    };
+  }, [isMeditating, breathingPhase, meditationVibe]);
+
+  // Sizzling cooking sound controller
+  useEffect(() => {
+    if (isCooking) {
+      audioSynth.startSizzle();
+    } else {
+      audioSynth.stopSizzle();
+    }
+    return () => {
+      audioSynth.stopSizzle();
+    };
+  }, [isCooking]);
+
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -918,7 +1260,7 @@ const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
     },
     { 
       name: 'Toddy Chicken', 
-      desc: 'Slow-simmered countryside chicken cooked with exotic hot spices.',
+      desc: 'Countryside chicken slow-cooked in freshly tapped palm toddy instead of water, a rustic recipe bursting with authentic village flavors.',
       cuisine: 'Telangana Countryside 🍗🌴',
       difficulty: 'Expert (4/5)',
       difficultyVal: 4,
@@ -934,6 +1276,8 @@ const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
   ];
 
   const triggerSprinkle = (garnish: string) => {
+    // Play synthesized garnish tinkle sound
+    audioSynth.playPing();
     const emojiMatch = garnish.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|\p{Emoji}/u);
     const emoji = emojiMatch ? emojiMatch[0] : "🌿";
     const newParticles = Array.from({ length: 15 }).map((_, i) => ({
@@ -1365,21 +1709,43 @@ const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
                     {/* Floating Steam Particles */}
                     {(isCooking || (!isCooking && showScorecard && biteCount < 4)) && (
                       <div className="absolute inset-0 z-20 pointer-events-none flex justify-center items-end pb-10">
-                        {Array.from({ length: 4 }).map((_, i) => (
+                        {/* Puffy realistic steam cloud overlays */}
+                        {Array.from({ length: 6 }).map((_, i) => (
                           <motion.div
-                            key={i}
-                            initial={{ y: 15, x: (i - 1.5) * 45, opacity: 0, scale: 0.8 }}
+                            key={`puffy-steam-${i}`}
+                            initial={{ y: 20, x: (i - 2.5) * 35, opacity: 0, scale: 0.7 }}
                             animate={{
-                              y: -140,
-                              x: (i - 1.5) * 45 + Math.sin(i + Date.now() / 800) * 25,
-                              opacity: isCooking ? [0, 0.45, 0.3, 0] : [0, 0.25, 0.15, 0],
+                              y: -150,
+                              x: (i - 2.5) * 35 + Math.sin(i * 1.5 + Date.now() / 600) * 40,
+                              opacity: isCooking ? [0, 0.18, 0.12, 0] : [0, 0.12, 0.06, 0],
+                              scale: [0.7, 1.3, 1.8, 2.2],
+                            }}
+                            transition={{
+                              duration: 4.2 + i * 0.5,
+                              repeat: Infinity,
+                              ease: "easeOut",
+                              delay: i * 0.5
+                            }}
+                            className="absolute bottom-12 w-20 h-20 rounded-full bg-radial from-white/20 via-white/5 to-transparent filter blur-xl"
+                          />
+                        ))}
+
+                        {/* Rising wave steam lines */}
+                        {Array.from({ length: 6 }).map((_, i) => (
+                          <motion.div
+                            key={`steam-line-${i}`}
+                            initial={{ y: 15, x: (i - 2.5) * 30, opacity: 0, scale: 0.8 }}
+                            animate={{
+                              y: -160,
+                              x: (i - 2.5) * 30 + Math.sin(i + Date.now() / 800) * 30,
+                              opacity: isCooking ? [0, 0.35, 0.25, 0] : [0, 0.2, 0.1, 0],
                               scale: [0.8, 1.1, 1.4, 1.7]
                             }}
                             transition={{
-                              duration: 3 + i * 0.4,
+                              duration: 3.2 + i * 0.4,
                               repeat: Infinity,
                               ease: "easeOut",
-                              delay: i * 0.6
+                              delay: i * 0.7
                             }}
                             className="absolute bottom-16"
                           >
@@ -1388,6 +1754,74 @@ const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
                             </svg>
                           </motion.div>
                         ))}
+                      </div>
+                    )}
+
+                    {/* Realistic sizzling oil bubbles and popped flying spices */}
+                    {isCooking && (
+                      <div className="absolute inset-0 z-30 pointer-events-none overflow-hidden">
+                        {/* Popping amber bubbles representing sizzling oil/spices */}
+                        {Array.from({ length: 15 }).map((_, i) => {
+                          const size = Math.random() * 8 + 4;
+                          return (
+                            <motion.div
+                              key={`bubble-${i}`}
+                              initial={{ 
+                                x: `${Math.random() * 80 + 10}%`, 
+                                y: `${Math.random() * 80 + 10}%`, 
+                                scale: 0, 
+                                opacity: 0 
+                              }}
+                              animate={{
+                                scale: [0, 1.2, 0],
+                                opacity: [0, 0.8, 0],
+                              }}
+                              transition={{
+                                duration: 0.6 + Math.random() * 0.8,
+                                repeat: Infinity,
+                                delay: Math.random() * 2,
+                                ease: "easeInOut"
+                              }}
+                              className="absolute bg-gradient-to-tr from-amber-500/70 to-yellow-300/40 rounded-full border border-white/20 filter blur-[0.2px]"
+                              style={{ width: size, height: size }}
+                            />
+                          );
+                        })}
+
+                        {/* Flying spices and popped sparks from skillet */}
+                        {Array.from({ length: 12 }).map((_, i) => {
+                          const isSpice = i % 2 === 0;
+                          const emoji = isSpice 
+                            ? ["🌶️", "🧂", "🧄", "🌿", "🔥"][i % 5] 
+                            : "🔸";
+                          return (
+                            <motion.span
+                              key={`spark-${i}`}
+                              initial={{ 
+                                x: `${Math.random() * 60 + 20}%`, 
+                                y: `${Math.random() * 50 + 30}%`, 
+                                scale: 0.2, 
+                                opacity: 0 
+                              }}
+                              animate={{
+                                y: [`${Math.random() * 40 + 20}%`, `${Math.random() * 20 + 5}%`],
+                                x: [`${Math.random() * 60 + 20}%`, `${Math.random() * 80}%`],
+                                scale: [0.2, 1, 0.4],
+                                opacity: [0, 1, 0],
+                                rotate: [0, Math.random() * 360 - 180]
+                              }}
+                              transition={{
+                                duration: 0.8 + Math.random() * 0.6,
+                                repeat: Infinity,
+                                delay: Math.random() * 1.5,
+                                ease: "easeOut"
+                              }}
+                              className="absolute text-[11px] select-none pointer-events-none filter drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]"
+                            >
+                              {emoji}
+                            </motion.span>
+                          );
+                        })}
                       </div>
                     )}
 
@@ -1732,6 +2166,8 @@ const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
                             <button
                               onClick={() => {
                                 if (biteCount < 4) {
+                                  // Play synthesized culinary bite/crunch sound
+                                  audioSynth.playCrunch();
                                   const nextBite = biteCount + 1;
                                   setBiteCount(nextBite);
 
@@ -2025,7 +2461,7 @@ const PersonalRealm = ({ onBack }: { onBack: () => void }) => {
                   initial={{ opacity: 0, y: 15 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.4 }}
-                  className="absolute bottom-4 right-4 left-4 md:left-auto md:top-4 md:bottom-4 w-auto md:w-60 bg-espresso/90 backdrop-blur-md p-4 rounded-xl border border-white/15 flex flex-col justify-between text-ivory shadow-2xl z-10"
+                  className="absolute bottom-4 right-4 left-4 md:left-auto md:top-4 md:bottom-4 w-auto md:w-60 bg-transparent backdrop-blur-[1px] p-4 rounded-xl border border-white/10 flex flex-col justify-between text-ivory z-10"
                 >
                   <div>
                     <div className="flex justify-between items-center border-b border-white/10 pb-2.5 mb-3">
